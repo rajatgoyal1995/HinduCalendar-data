@@ -2,7 +2,7 @@
 
 Public data repository for the [HinduCalendar](https://github.com/rajatgoyal1995/HinduCalendar) Android app.
 
-The app ships with the current + next year of Panchang data bundled
+The app ships with the current and next year of Panchang data bundled
 into the APK (see the app repo's `panchang_dataset.json`). When a user
 navigates to any other covered year, the app downloads that year's
 data from this repository over plain HTTPS and merges it into its
@@ -13,30 +13,44 @@ never lands in the database.
 
 ## Layout
 
-```
+```text
 manifest.json           # index of every year available for download
 yearly/
-    2027.json           # per-year Panchang payload
-    2028.json
-    ...
-    2035.json
+    2028.json           # per-year Panchang payload
+    2029.json
+    2030.json
 ```
+
+## Which years are available?
+
+The manifest's `years[]` list IS the configuration. To add or remove
+a year from the app's download menu, edit `manifest.json` in this
+repo (add or remove the matching entry) and commit — the app picks up
+the change on its next lazy fetch (24-hour TTL). No app update
+required.
+
+Currently published: **2028, 2029, 2030**. The app's own APK bundles
+**2026** and **2027**, so the effective user-facing coverage is
+**2026 through 2030**. Beyond 2030 the app's Month view shows only
+fixed-date national holidays (Republic Day, Independence Day, etc.)
+plus a "Data for YEAR hasn't been published yet" banner — no broken
+Download button.
 
 ## Manifest schema
 
 ```json
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-07-16T20:25:22Z",
-  "minAppDatasetVersion": 6,
+  "generatedAt": "2026-07-16T21:15:00Z",
+  "minAppDatasetVersion": 7,
   "releaseTag": "panchang-v1",
   "years": [
     {
       "year": 2028,
       "url": "https://raw.githubusercontent.com/rajatgoyal1995/HinduCalendar-data/main/yearly/2028.json",
       "sha256": "<64-hex lowercase>",
-      "sizeBytes": 112024,
-      "generatedAt": "2026-07-16T20:25:22Z"
+      "sizeBytes": 238477,
+      "generatedAt": "2026-07-16T21:15:00Z"
     }
   ]
 }
@@ -65,7 +79,7 @@ yearly/
 {
   "schemaVersion": 1,
   "year": 2028,
-  "generatedAt": "2026-07-16T20:25:22Z",
+  "generatedAt": "2026-07-16T21:15:00Z",
   "days": [
     {
       "date": "2028-01-01",
@@ -77,7 +91,18 @@ yearly/
       "sunriseHhmm": "07:12"
     }
   ],
-  "events": []
+  "events": [
+    {
+      "id": "diwali-2028-10-18",
+      "date": "2028-10-18",
+      "type": "FESTIVAL",
+      "nameEn": "Diwali (Lakshmi Puja)",
+      "nameHi": "दीपावली (लक्ष्मी पूजा)",
+      "importance": "MAJOR",
+      "region": "ALL",
+      "isHoliday": true
+    }
+  ]
 }
 ```
 
@@ -85,11 +110,15 @@ yearly/
   or 366 rows). Each row carries the tithi at sunrise plus the current
   lunar month (Purnimanta) and nakshatra, computed at the Ujjain
   reference meridian using the JPL DE421 ephemeris via Skyfield.
-- `events[]` — curated festivals, national holidays, Ekadashi rows
-  with parana windows, cluster metadata for multi-day festivals, and
-  regional festivals with region tags. Currently ships as `[]` for
-  years past the app's fully-curated baseline; those years are
-  promoted to a curated release as their content is authored.
+  Purnima / Amavasya flags reflect astronomical events (moon at 180°
+  or 0° elongation from sun) rather than sunrise-tithi, so kshaya
+  (skipped) tithis do not misfire.
+- `events[]` — festivals, national holidays, Ekadashi rows with
+  parana windows, and multi-day festival cluster metadata. Rule-
+  derived festivals resolve their Gregorian date by matching
+  (masa, paksha, tithi); when a tithi is kshaya the observance
+  shifts to the next available tithi in the same paksha (matching
+  Drik Panchang convention).
 - `year` — matches the year in every row's `date`. The app rejects
   the download if this field disagrees with the manifest.
 
@@ -97,29 +126,35 @@ Non-ASCII (Devanagari) content is preserved verbatim; the file is
 UTF-8 encoded with no BOM, LF line endings, and no pretty-printing
 whitespace — necessary to keep the SHA-256 reproducible.
 
-## Republishing a year
+## Republishing (from the app repo)
 
-From the [HinduCalendar](https://github.com/rajatgoyal1995/HinduCalendar) repo:
-
-```
-cd tools/panchang-generator
-python carve_years.py \
-    --input ../../_generated/panchang_full.json \
-    --shipped-years 2025,2026 \
-    --downloadable-years 2027,2028,2029,2030,2031,2032,2033,2034,2035 \
-    --dataset-version 6 \
-    --owner rajatgoyal1995 \
-    --repo HinduCalendar-data \
-    --release-tag panchang-v1 \
-    --url-template raw \
-    --branch main
+```powershell
+cd tools\panchang-generator
+.\.venv\Scripts\python.exe generate_skyfield.py `
+    --start 2025 --end 2035 `
+    --out ..\..\_generated\panchang_2025_2035.json
+.\.venv\Scripts\python.exe _build_full.py
+.\.venv\Scripts\python.exe derive_events.py `
+    --input ..\..\_generated\panchang_full.json `
+    --output ..\..\_generated\panchang_full_events.json `
+    --derive-years 2027,2028,2029,2030,2031,2032,2033,2034,2035
+.\.venv\Scripts\python.exe carve_years.py `
+    --input ..\..\_generated\panchang_full_events.json `
+    --shipped-years 2026,2027 `
+    --downloadable-years 2028,2029,2030 `
+    --dataset-version 7 `
+    --owner rajatgoyal1995 `
+    --repo HinduCalendar-data `
+    --release-tag panchang-v1 `
+    --url-template raw --branch main
 ```
 
 Then copy `_generated/yearly/manifest.json` and every
-`_generated/yearly/*.json` into this repo's `manifest.json` +
-`yearly/*.json`, and `git push`. The app picks up the new manifest
-on the next lazy fetch (24-hour TTL) and offers a "Re-download"
-action for any year whose `generatedAt` has changed.
+`_generated/yearly/<year>.json` into this repo's `manifest.json` +
+`yearly/*.json`, and `git push` to `main`. Republishing under the
+same file names in place reuses the same URLs, so the app picks up
+new content on the next lazy manifest fetch (24 h TTL) and offers a
+"Re-download" action for any year whose `generatedAt` has changed.
 
 ## License
 
